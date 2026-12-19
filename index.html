@@ -1072,8 +1072,8 @@
             <a class="nav-link" href="https://dxy.com" target="_blank"><span class="lk-icon">💉</span>丁香医生</a>
             <a class="nav-link" href="https://www.haodf.com" target="_blank"><span class="lk-icon">👨‍⚕️</span>好大夫在线</a>
             <a class="nav-link" href="https://www.youlai.cn" target="_blank"><span class="lk-icon">🏥</span>有来医生</a>
-            <a class="nav-link" href="http://www.jiankang.gov.cn" target="_blank"><span
-                class="lk-icon">🏛</span>健康中国</a>
+            <a class="nav-link" href="https://www.nhc.gov.cn" target="_blank"><span
+                class="lk-icon">🏛</span>国家卫健委</a>
             <a class="nav-link" href="https://www.nhsa.gov.cn" target="_blank"><span class="lk-icon">🪪</span>国家医保局</a>
           </div>
         </div>
@@ -1087,7 +1087,7 @@
             <a class="nav-link" href="https://www.ccb.com" target="_blank"><span class="lk-icon">🔵</span>建设银行</a>
             <a class="nav-link" href="https://www.abchina.com" target="_blank"><span class="lk-icon">🟢</span>农业银行</a>
             <a class="nav-link" href="https://www.boc.cn" target="_blank"><span class="lk-icon">🟡</span>中国银行</a>
-            <a class="nav-link" href="https://www.psboc.cn" target="_blank"><span class="lk-icon">🟩</span>邮储银行</a>
+            <a class="nav-link" href="https://www.psbc.com" target="_blank"><span class="lk-icon">🟩</span>邮储银行</a>
           </div>
         </div>
 
@@ -1111,8 +1111,6 @@
                 class="lk-icon">📞</span>12333社保</a>
             <a class="nav-link" href="https://www.mca.gov.cn" target="_blank"><span class="lk-icon">🧑‍💼</span>民政部</a>
             <a class="nav-link" href="https://www.gov.cn" target="_blank"><span class="lk-icon">🇨🇳</span>中国政府网</a>
-            <a class="nav-link" href="https://www.12320.gov.cn" target="_blank"><span
-                class="lk-icon">🩺</span>公共卫生热线</a>
           </div>
         </div>
 
@@ -1902,6 +1900,18 @@
       if (locations.length) {
         renderTiles();
         locations.forEach(l => fetchWeatherForLoc(l.id));
+        // Refresh the auto-detected tile's name so names saved by an older
+        // geocoder (e.g. a nearby POI like "Starbucks") get corrected.
+        const auto = locations.find(l => l.isAuto);
+        if (auto) {
+          reverseGeocode(auto.lat, auto.lon).then(names => {
+            if (!names.nameZh) return;
+            auto.nameZh = names.nameZh;
+            auto.nameNative = names.nameNative || '';
+            saveLocations();
+            renderTiles();
+          });
+        }
         return;
       }
       renderTiles(); // shows loading state

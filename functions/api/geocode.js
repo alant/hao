@@ -8,7 +8,11 @@ export async function onRequest(context) {
   const lon = searchParams.get('lon');
   if (!lat || !lon) return json({ nameZh: '', nameNative: '' });
 
-  const cacheKey = new Request(context.request.url);
+  // v2: cache key bumped when switching to zoom=8 (city-level) lookups, so
+  // responses cached with POI names (e.g. "Starbucks") are not served.
+  const cacheUrl = new URL(context.request.url);
+  cacheUrl.searchParams.set('v', '2');
+  const cacheKey = new Request(cacheUrl.toString());
   const cached = await edgeCache?.match(cacheKey);
   if (cached) return cached;
 
@@ -17,23 +21,22 @@ export async function onRequest(context) {
 
     // Single request with namedetails=1 returns all language variants — avoids
     // doubling Nominatim hits and reduces risk of rate-limiting.
+    // zoom=8 makes the returned object the city/county itself; without it
+    // Nominatim returns the nearest POI and namedetails describe that POI
+    // (e.g. a nearby Starbucks) instead of the city.
     const res  = await fetch(
-      `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&namedetails=1&accept-language=zh-CN`,
+      `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&namedetails=1&zoom=8&accept-language=zh-CN`,
       { headers }
     );
     const data = await res.json();
 
-    const pick = (d, lang) => {
-      const addr = d.address || {};
-      const field = addr.city || addr.town || addr.county || addr.state || '';
-      if (lang && d.namedetails) {
-        const tagged = d.namedetails[`name:${lang}`];
-        return tagged || field;
-      }
-      return field;
-    };
-    const nameZh     = pick(data, 'zh');
-    const nameNative = pick(data, 'en');
+    // OSM name values may list variants: "旧金山;舊金山;三藩市", "东京都/東京都"
+    const first = v => (v || '').split(/[;/]/)[0].trim();
+    const addr  = data.address || {};
+    const nd    = data.namedetails || {};
+    const field = addr.city || addr.town || addr.county || addr.state || '';
+    const nameZh     = first(nd['name:zh-Hans'] || nd['name:zh'] || field);
+    const nameNative = first(nd['name:en'] || nd.name || field);
 
     const response = json({ nameZh, nameNative });
     // Cache for 24 hours — city names don't change
