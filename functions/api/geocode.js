@@ -8,10 +8,10 @@ export async function onRequest(context) {
   const lon = searchParams.get('lon');
   if (!lat || !lon) return json({ nameZh: '', nameNative: '' });
 
-  // v2: cache key bumped when switching to zoom=8 (city-level) lookups, so
-  // responses cached with POI names (e.g. "Starbucks") are not served.
+  // Cache key version: bump when the lookup logic changes, so responses cached
+  // under the old logic (e.g. POI names like "Starbucks") are not served.
   const cacheUrl = new URL(context.request.url);
-  cacheUrl.searchParams.set('v', '2');
+  cacheUrl.searchParams.set('v', '3');
   const cacheKey = new Request(cacheUrl.toString());
   const cached = await edgeCache?.match(cacheKey);
   if (cached) return cached;
@@ -19,16 +19,23 @@ export async function onRequest(context) {
   try {
     const headers = { 'User-Agent': 'haohome-portal/1.0 (family portal)' };
 
-    // Single request with namedetails=1 returns all language variants — avoids
-    // doubling Nominatim hits and reduces risk of rate-limiting.
-    // zoom=8 makes the returned object the city/county itself; without it
-    // Nominatim returns the nearest POI and namedetails describe that POI
-    // (e.g. a nearby Starbucks) instead of the city.
-    const res  = await fetch(
-      `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&namedetails=1&zoom=8&accept-language=zh-CN`,
-      { headers }
-    );
-    const data = await res.json();
+    // namedetails=1 returns all language variants of the matched object in one
+    // request. The zoom level picks that object; without one Nominatim matches
+    // the nearest POI (e.g. a nearby Starbucks) and namedetails name the POI.
+    // zoom=10 matches cities (Sunnyvale, Shibuya) but returns subdistricts
+    // (街道) in Chinese cities; zoom=8 matches Chinese districts (东城区) but
+    // returns counties in the US (Santa Clara County). So try 10, and only
+    // fall back to 8 when 10 matched something smaller than a city.
+    const lookup = async zoom => {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&namedetails=1&zoom=${zoom}&accept-language=zh-CN`,
+        { headers }
+      );
+      return res.json();
+    };
+    const CITY_TYPES = new Set(['city', 'town', 'village', 'municipality', 'county']);
+    let data = await lookup(10);
+    if (!CITY_TYPES.has(data.addresstype)) data = await lookup(8);
 
     // OSM name values may list variants: "旧金山;舊金山;三藩市", "东京都/東京都"
     const first = v => (v || '').split(/[;/]/)[0].trim();
