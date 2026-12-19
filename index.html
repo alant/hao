@@ -1109,7 +1109,7 @@
                 class="lk-icon">🏛</span>国家政务服务</a>
             <a class="nav-link" href="https://www.12333.gov.cn" target="_blank"><span
                 class="lk-icon">📞</span>12333社保</a>
-            <a class="nav-link" href="https://www.mca.gov.cn" target="_blank"><span class="lk-icon">🧑‍💼</span>民政部</a>
+            <a class="nav-link" href="https://www.mca.gov.cn" target="_blank" data-no-favicon><span class="lk-icon">🧑‍💼</span>民政部</a>
             <a class="nav-link" href="https://www.gov.cn" target="_blank"><span class="lk-icon">🇨🇳</span>中国政府网</a>
           </div>
         </div>
@@ -2049,8 +2049,10 @@
     /* ────────────────────────────────────────────────────
        Auto-replace emoji icons with real site favicons.
        Falls back silently to the emoji if favicon 404s.
+       data-no-favicon skips hosts whose favicon always fails
+       (www.mca.gov.cn doesn't resolve outside mainland China).
     ──────────────────────────────────────────────────── */
-    document.querySelectorAll('a.nav-link[href]').forEach(link => {
+    document.querySelectorAll('a.nav-link[href]:not([data-no-favicon])').forEach(link => {
       try {
         const host = new URL(link.href).hostname;
         const iconEl = link.querySelector('.lk-icon');
@@ -2058,6 +2060,8 @@
         const img = new Image();
         img.width = 18; img.height = 18;
         img.style.cssText = 'width:18px;height:18px;border-radius:3px;object-fit:contain;display:block';
+        // QQ's CDN (mat1.gtimg.com) 403s hotlinked requests with a foreign Referer
+        img.referrerPolicy = 'no-referrer';
         img.src = `https://${host}/favicon.ico`;
         img.onload = () => { iconEl.textContent = ''; iconEl.appendChild(img); };
         // onerror: do nothing → original emoji stays
